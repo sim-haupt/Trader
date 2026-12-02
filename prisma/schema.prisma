@@ -90,6 +90,8 @@ model User {
   taxAuditLogs TaxAuditLog[]
   tradeReviewImages TradeReviewImage[]
   tradeReviewTags TradeReviewTag[]
+  executionOpportunities ExecutionOpportunity[]
+  opportunityReasonPresets OpportunityReasonPreset[]
   riskProfiles RiskProfile[]
   intelligenceProfiles IntelligenceProfile[]
   intelligenceReports IntelligenceReport[]
@@ -133,6 +135,7 @@ model Trade {
   entryReview          TradeEntryReview?
   analysis             TradeAnalysis?
   exitPerformance      TradeExitPerformance[]
+  executionOpportunities ExecutionOpportunity[]
 
   @@index([userId, accountScope, entryDate])
   @@index([userId, accountScope, symbol])
@@ -272,6 +275,55 @@ model TradeEntryReview {
 enum EntryGradeSource {
   BLIND
   MANUAL
+}
+
+enum OpportunityStatus {
+  PENDING
+  EXECUTED
+  MISSED
+  AVOIDED
+}
+
+enum OpportunityOutcome {
+  WIN
+  LOSS
+  BREAKEVEN
+}
+
+model ExecutionOpportunity {
+  id                 String              @id @default(cuid())
+  userId             String
+  accountScope       AccountScope
+  symbol             String
+  identifiedAt       DateTime
+  status             OpportunityStatus
+  tradeId            String?
+  skipReason         String?
+  missedOutcome      OpportunityOutcome?
+  missedMoveCents          Decimal?            @db.Decimal(14, 2)
+  fearScore          Int?
+  followedPlan       Boolean?
+  entryDelaySeconds  Int?
+  triggerPrice       Decimal?            @db.Decimal(18, 4)
+  notes              String              @default("")
+  screenshotType     String?
+  screenshot         Bytes?
+  user               User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  trade              Trade?              @relation(fields: [tradeId], references: [id], onDelete: SetNull)
+
+  @@index([userId, accountScope, identifiedAt])
+  @@index([tradeId])
+}
+
+model OpportunityReasonPreset {
+  id      String            @id @default(cuid())
+  userId  String
+  status  OpportunityStatus
+  label   String
+  nameKey String
+  user    User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, status, nameKey])
 }
 
 model PremarketScan {

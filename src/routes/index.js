@@ -10,6 +10,7 @@ const tradeRoutes = require("./trade.routes");
 const tradeReviewRoutes = require("./trade-review.routes");
 const taxReportRoutes = require("./tax-report.routes");
 const analysisRoutes = require("./analysis.routes");
+const executionPsychologyRoutes = require("./execution-psychology.routes");
 
 const router = express.Router();
 
@@ -22,6 +23,7 @@ router.use("/setups", setupRoutes);
 router.use("/tags", tagRoutes);
 router.use("/trades", tradeRoutes);
 router.use("/trade-reviews", tradeReviewRoutes);
+router.use("/execution-psychology", executionPsychologyRoutes);
 router.use("/tax-reports", taxReportRoutes);
 router.use("/analysis", analysisRoutes);
 

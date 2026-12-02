@@ -13,7 +13,7 @@ const navigationItems = [
   { label: "Calendar", path: "/calendar", icon: "M7 2v3M17 2v3M4 8h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" },
   { label: "Reports", path: "/reports", icon: "M4 19V9M10 19V5M16 19v-8M22 19V3" },
   { label: "Trades", path: "/trades", icon: "M4 18h16M5 15l4-4 3 3 7-8" },
-  { label: "Reviews", path: "/trade-reviews/grade", icon: "M4 5h16v14H4V5zm3 3h3v3H7V8zm0 6h3v2H7v-2zm6-6h4m-4 4h4m-4 4h4" },
+  { label: "Reviews", path: "/trade-reviews", icon: "M4 5h16v14H4V5zm3 3h3v3H7V8zm0 6h3v2H7v-2zm6-6h4m-4 4h4m-4 4h4" },
   { label: "Gallery", path: "/gallery", icon: "M4 5h16v14H4V5zm0 11 5-5 4 4 2-2 5 5M15 9h.01" },
   { label: "Setups", path: "/setups", icon: "M5 4h14v16H5V4zm3 11 3-3 2 2 3-4M8 8h3" },
   { label: "Journal", path: "/journal", icon: "M7 4h10a2 2 0 0 1 2 2v12H7a2 2 0 0 0-2 2V6a2 2 0 0 1 2-2zm0 0a2 2 0 0 0-2 2v14" },
@@ -45,6 +45,9 @@ function getPageMeta(pathname) {
   }
   if (pathname === "/trade-reviews" || pathname === "/trade-reviews/grade") {
     return { title: "Blind entry review", description: "" };
+  }
+  if (pathname === "/trade-reviews/execution-psychology") {
+    return { title: "Execution Psychology", description: "Log each opportunity as you identify it in real time." };
   }
   if (pathname === "/gallery") {
     return { title: "Gallery", description: "" };
@@ -81,9 +84,9 @@ function AppShell() {
     }
   });
   const [mobileMenuKey, setMobileMenuKey] = useState(null);
-  const blindWorkspace = location.pathname === "/trade-reviews" || location.pathname === "/trade-reviews/grade" || /^\/trades\/[^/]+\/replay$/.test(location.pathname);
+  const reviewWorkspace = /^\/trade-reviews(?:\/|$)/.test(location.pathname) || /^\/trades\/[^/]+\/replay$/.test(location.pathname);
   const mobileMenuOpen = mobileMenuKey === location.key;
-  const HeaderTitle = blindWorkspace || location.pathname === "/setups" ? "h1" : "p";
+  const HeaderTitle = reviewWorkspace || location.pathname === "/setups" ? "h1" : "p";
   const pageMeta = getPageMeta(location.pathname);
   const isLiveAccount = user?.activeAccountScope === "LIVE";
   const accountLabel = user?.activeAccountScope === "LIVE" ? "Live" : "Simulator";
@@ -91,7 +94,7 @@ function AppShell() {
     user?.activeAccountScope === "LIVE" ? "text-mint" : "text-[var(--text-muted)]";
 
   useEffect(() => {
-    if (!user?.id || blindWorkspace) {
+    if (!user?.id || reviewWorkspace) {
       return;
     }
 
@@ -103,7 +106,7 @@ function AppShell() {
       tagService.getTags(),
       setupService.getSetups()
     ]);
-  }, [user?.id, user?.activeAccountScope, user?.liveDataStartDate, blindWorkspace]);
+  }, [user?.id, user?.activeAccountScope, user?.liveDataStartDate, reviewWorkspace]);
 
   async function handleAccountScopeToggle() {
     const nextScope = isLiveAccount ? "SIMULATOR" : "LIVE";

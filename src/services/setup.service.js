@@ -1,5 +1,6 @@
 const prisma = require("../config/prisma");
 const ApiError = require("../utils/ApiError");
+const { detectImageType } = require("../utils/detectImageType");
 
 const MAX_IMAGES = 8;
 const MAX_UPLOAD_BYTES = 24 * 1024 * 1024;
@@ -15,16 +16,6 @@ const setupFields = {
     select: { id: true, position: true, originalName: true, thumbnailUrl: true }
   }
 };
-
-function detectImageType(data) {
-  if (data.subarray(0, 8).toString("hex") === "89504e470d0a1a0a") return "image/png";
-  if (data.subarray(0, 3).toString("hex") === "ffd8ff") return "image/jpeg";
-  if (["GIF87a", "GIF89a"].includes(data.subarray(0, 6).toString("ascii"))) return "image/gif";
-  if (data.subarray(0, 4).toString("ascii") === "RIFF" && data.subarray(8, 12).toString("ascii") === "WEBP") {
-    return "image/webp";
-  }
-  throw new ApiError(400, "Choose PNG, JPEG, GIF, or WebP images.");
-}
 
 function prepareImages(files, thumbnailField) {
   if (files.reduce((size, file) => size + file.size, 0) > MAX_UPLOAD_BYTES) {

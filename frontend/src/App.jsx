@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import AppShell from "./layouts/AppShell";
+import ReviewsLayout from "./layouts/ReviewsLayout";
 import ProtectedRoute from "./components/ProtectedRoute";
 import AdminRoute from "./components/AdminRoute";
 import LoginPage from "./pages/LoginPage";
@@ -7,6 +8,7 @@ import RegisterPage from "./pages/RegisterPage";
 import DashboardPage from "./pages/DashboardPage";
 import TradesPage from "./pages/TradesPage";
 import EntryGradingPage from "./pages/EntryGradingPage";
+import ExecutionPsychologyPage from "./pages/ExecutionPsychologyPage";
 import GalleryPage from "./pages/GalleryPage";
 import SetupsPage from "./pages/SetupsPage";
 import TradeReplayPage from "./pages/TradeReplayPage";
@@ -39,8 +41,11 @@ function App() {
         <Route path="/trades" element={<TradesPage />} />
         <Route path="/gallery" element={<GalleryPage />} />
         <Route path="/setups" element={<SetupsPage />} />
-        <Route path="/trade-reviews" element={<Navigate to="/trade-reviews/grade" replace />} />
-        <Route path="/trade-reviews/grade" element={<EntryGradingPage />} />
+        <Route path="/trade-reviews" element={<ReviewsLayout />}>
+          <Route index element={<Navigate to="grade" replace />} />
+          <Route path="grade" element={<EntryGradingPage />} />
+          <Route path="execution-psychology" element={<ExecutionPsychologyPage />} />
+        </Route>
         <Route path="/trades/:id" element={<TradeDetailPage />} />
         <Route path="/trades/:id/replay" element={<TradeReplayPage />} />
         <Route path="/settings" element={<SettingsPage />} />
