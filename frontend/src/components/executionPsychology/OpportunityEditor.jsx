@@ -2,6 +2,8 @@ import { useEffect, useId, useRef, useState } from "react";
 import executionPsychologyService from "../../services/executionPsychologyService";
 import { formatDateTimeLocal, toMarketISOString } from "../../utils/formatters";
 import { outcomes, statuses, marketClock } from "./metrics";
+import { showCentsPerShare } from "./formatMetrics";
+import { resultTone } from "./opportunityColors";
 
 function Field({ label, children, className = "" }) {
   return (
@@ -264,6 +266,8 @@ export default function OpportunityEditor({ opportunity, date, reasons, onAddRea
                 <input type="number" step="0.01" min="-999999999999.99" max="999999999999.99" placeholder="e.g. -50 or 120"
                   className="ui-input" value={fields.missedMoveCents} onChange={(event) => change("missedMoveCents", event.target.value)} />
                 <span className="text-sm text-mist">Use your planned entry and exit. Enter wins as positive and losses as negative.</span>
+                {Math.abs(fields.missedMoveCents) >= 100 &&
+                  <span className={`text-sm tabular-nums ${resultTone(fields.missedMoveCents)}`}>{showCentsPerShare(fields.missedMoveCents)}</span>}
               </Field>
               <Field label="Missed setup outcome">
                 <select className="ui-input" value={estimatedOutcome || fields.missedOutcome} disabled={Boolean(estimatedOutcome)}
