@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useNotifications } from "../context/NotificationContext";
+import PositionSizingDialog from "../components/PositionSizingDialog";
 import journalService from "../services/journalService";
 import setupService from "../services/setupService";
 import tagService from "../services/tagService";
@@ -26,6 +27,15 @@ function NavIcon({ path }) {
     <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-5 w-5">
       <path d={path} strokeLinecap="round" strokeLinejoin="round" />
     </svg>
+  );
+}
+
+function PositionSizingButton({ onClick, className }) {
+  return (
+    <button type="button" aria-haspopup="dialog" className={className} onClick={onClick}>
+      <span className="text-white/42"><NavIcon path="M4 5h16v14H4zM4 10h16M9 10v9M14 10v9" /></span>
+      <span>Position sizing</span>
+    </button>
   );
 }
 
@@ -84,6 +94,7 @@ function AppShell() {
     }
   });
   const [mobileMenuKey, setMobileMenuKey] = useState(null);
+  const [positionSizingOpen, setPositionSizingOpen] = useState(false);
   const reviewWorkspace = /^\/trade-reviews(?:\/|$)/.test(location.pathname) || /^\/trades\/[^/]+\/replay$/.test(location.pathname);
   const mobileMenuOpen = mobileMenuKey === location.key;
   const HeaderTitle = reviewWorkspace || location.pathname === "/setups" ? "h1" : "p";
@@ -163,6 +174,8 @@ function AppShell() {
                 )}
               </NavLink>
             ))}
+
+            <PositionSizingButton className="ui-sidebar-link w-full text-left" onClick={() => setPositionSizingOpen(true)} />
 
             {user?.role === "ADMIN" ? (
               <NavLink to="/admin">
@@ -284,6 +297,8 @@ function AppShell() {
                     {item.label}
                   </NavLink>
                 ))}
+                <PositionSizingButton className="ui-button flex min-h-11 items-center gap-2 px-3 text-sm"
+                  onClick={() => setPositionSizingOpen(true)} />
                 {user?.role === "ADMIN" ? (
                   <NavLink
                     to="/admin"
@@ -325,6 +340,7 @@ function AppShell() {
           </main>
         </div>
       </div>
+      {positionSizingOpen && <PositionSizingDialog rules={user?.positionSizing ?? undefined} onDismiss={() => setPositionSizingOpen(false)} />}
     </div>
   );
 }

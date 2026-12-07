@@ -73,7 +73,7 @@ export default function OpportunityEditor({ opportunity, date, reasons, onAddRea
   const [fields, setFields] = useState(() => ({
     symbol: opportunity?.symbol ?? "",
     identifiedAt: !opportunity && date ? date + formatDateTimeLocal(originalTime).slice(10) : formatDateTimeLocal(originalTime),
-    status: opportunity?.status ?? "PENDING",
+    status: opportunity?.status ?? "MISSED",
     tradeId: opportunity?.trade?.id ?? "",
     skipReason: opportunity?.skipReason ?? "",
     missedOutcome: opportunity?.missedOutcome ?? "",
@@ -216,7 +216,8 @@ export default function OpportunityEditor({ opportunity, date, reasons, onAddRea
                 setCustomReason(null);
                 setFields((current) => ({ ...current, status: event.target.value, skipReason: "" }));
               }}>
-              {Object.entries(statuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              {Object.entries(statuses).filter(([value]) => value !== "EXECUTED" || opportunity?.status === "EXECUTED")
+                .map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
           </Field>
           <Field label="Fear score (1–10)">

@@ -27,7 +27,8 @@ function serializeUser(user) {
     email: user.email,
     role: user.role,
     activeAccountScope: user.activeAccountScope || "SIMULATOR",
-    liveDataStartDate: user.liveDataStartDate ? user.liveDataStartDate.toISOString().slice(0, 10) : null
+    liveDataStartDate: user.liveDataStartDate ? user.liveDataStartDate.toISOString().slice(0, 10) : null,
+    positionSizing: user.positionSizing ?? null
   };
 }
 
@@ -123,7 +124,8 @@ async function getSettings(actor) {
       email: true,
       role: true,
       activeAccountScope: true,
-      liveDataStartDate: true
+      liveDataStartDate: true,
+      positionSizing: true
     }
   });
 
@@ -139,6 +141,7 @@ async function updateSettings(actor, data) {
     where: { id: actor.id },
     data: {
       activeAccountScope: data.activeAccountScope,
+      positionSizing: data.positionSizing,
       liveDataStartDate:
         data.liveDataStartDate === undefined
           ? undefined
@@ -152,7 +155,8 @@ async function updateSettings(actor, data) {
       email: true,
       role: true,
       activeAccountScope: true,
-      liveDataStartDate: true
+      liveDataStartDate: true,
+      positionSizing: true
     }
   });
 

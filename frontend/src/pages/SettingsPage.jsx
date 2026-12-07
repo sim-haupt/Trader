@@ -3,6 +3,8 @@ import frontendPackage from "../../package.json";
 import Card from "../components/ui/Card";
 import LoadingState from "../components/ui/LoadingState";
 import EmptyState from "../components/ui/EmptyState";
+import PositionSizingSettings from "../components/PositionSizingSettings";
+import { defaultPositionSizing } from "../utils/positionSizing";
 import authService from "../services/authService";
 import tagService from "../services/tagService";
 import setupService from "../services/setupService";
@@ -374,6 +376,17 @@ function SettingsPage() {
               </button>
               <button
                 type="button"
+                onClick={() => setActiveSection("positionSizing")}
+                className={`flex w-full items-center justify-between rounded-[6px] px-4 py-3 text-left text-sm transition ${
+                  activeSection === "positionSizing"
+                    ? "border border-[var(--line)] bg-[#1f1f1f] text-white"
+                    : "border border-transparent text-white/64 hover:bg-white/[0.03] hover:text-white"
+                }`}
+              >
+                Position sizing
+              </button>
+              <button
+                type="button"
                 onClick={() => setActiveSection("library")}
                 className={`flex w-full items-center justify-between rounded-[6px] px-4 py-3 text-left text-sm transition ${
                   activeSection === "library"
@@ -473,6 +486,9 @@ function SettingsPage() {
                 </div>
               </div>
             </Card>
+          ) : activeSection === "positionSizing" ? (
+            <PositionSizingSettings key={JSON.stringify(user?.positionSizing ?? defaultPositionSizing)}
+              savedRules={user?.positionSizing ?? defaultPositionSizing} />
           ) : activeSection === "library" ? (
             <Card title="TRADE LIBRARY">
               <div className="space-y-8">

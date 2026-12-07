@@ -50,6 +50,7 @@ export function measureOpportunities(opportunities) {
     pending: opportunities.filter(({ status }) => status === "PENDING").length,
     avoided: opportunities.filter(({ status }) => status === "AVOIDED").length,
     executionRate: rate(executed.length, valid.length),
+    missedRate: rate(missed.length, valid.length),
     recentExecutionRate: rate(recentExecuted, recent.length),
     hesitationRate: rate(missed.filter(({ skipReason }) => skipReason === "FEAR").length, valid.length),
     averageDelay: average(executed.map(({ entryDelaySeconds }) => entryDelaySeconds)),

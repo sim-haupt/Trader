@@ -4,6 +4,7 @@ import ImageLightbox from "../components/ui/ImageLightbox";
 import ExecutionDashboard from "../components/executionPsychology/ExecutionDashboard";
 import ExecutionCalendar from "../components/executionPsychology/ExecutionCalendar";
 import OpportunityEditor from "../components/executionPsychology/OpportunityEditor";
+import MissedOpportunityHistory from "../components/executionPsychology/MissedOpportunityHistory";
 import SetupMixBar from "../components/executionPsychology/SetupMixBar";
 import { opportunityTone, resultTone } from "../components/executionPsychology/opportunityColors";
 import {
@@ -14,7 +15,7 @@ import executionPsychologyService from "../services/executionPsychologyService";
 import {
   showCentsPerShare, showCost, showNumber, showPercent
 } from "../components/executionPsychology/formatMetrics";
-import { getMarketDayKey, groupByTradingDay } from "../components/executionPsychology/performance";
+import { getMarketDayKey, groupByTradingDay, performanceRows } from "../components/executionPsychology/performance";
 
 const workspaceViews = [
   ["dashboard", "Dashboard"],
@@ -48,7 +49,7 @@ function TrainingTracker({ opportunities }) {
           </div>
           <SetupMixBar className="my-1" executionRate={executionRate} showTarget />
           <p className="text-sm text-mist">
-            {metrics.valid ? `${metrics.executed} of ${metrics.valid} valid setups taken` : "Classify a valid setup to see your execution rate"}
+            {metrics.valid ? `${metrics.executed} taken from trade history · ${metrics.missed} missed (${showPercent(metrics.missedRate)})` : "No trades or missed setups in this period."}
             {metrics.pending > 0 && ` · ${metrics.pending} pending classification`}
           </p>
           {metrics.valid > trainingWindow && (
@@ -175,7 +176,7 @@ function ExecutionWorkspace({ accountLabel }) {
   const [revision, setRevision] = useState(0);
   const [filter, setFilter] = useState("");
   const [date, setDate] = useState(() => getMarketDayKey(new Date()));
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
   const [editor, setEditor] = useState(null);
   const [preview, setPreview] = useState(null);
 
@@ -189,9 +190,12 @@ function ExecutionWorkspace({ accountLabel }) {
   }, [revision]);
 
   const today = getMarketDayKey(new Date());
-  const byDay = useMemo(() => groupByTradingDay(data?.opportunities ?? []), [data?.opportunities]);
+  const { opportunities, trades } = data ?? {};
+  const performance = useMemo(() => opportunities ? performanceRows(opportunities, trades) : [], [opportunities, trades]);
+  const byDay = useMemo(() => groupByTradingDay(performance), [performance]);
+  const missed = useMemo(() => data?.opportunities.filter((row) => row.status === "MISSED") ?? [], [data?.opportunities]);
   const view = workspaceViews.some(([key]) => params.get("view") === key) ? params.get("view") : "dashboard";
-  const datedOpportunities = date ? byDay.get(date) ?? [] : data?.opportunities ?? [];
+  const datedOpportunities = data?.opportunities.filter((row) => !date || getMarketDayKey(row.identifiedAt) === date) ?? [];
   const visible = datedOpportunities.filter(({ status }) => !filter || status === filter);
 
   function viewParams(nextView) {
@@ -199,12 +203,6 @@ function ExecutionWorkspace({ accountLabel }) {
     if (nextView === "dashboard") next.delete("view");
     else next.set("view", nextView);
     return next;
-  }
-
-  function openDay(day) {
-    setDate(day);
-    setFilter("");
-    setParams(viewParams("log"));
   }
 
   function save(row) {
@@ -241,7 +239,7 @@ function ExecutionWorkspace({ accountLabel }) {
           ))}
         </nav>
         <button type="button" className="ui-button-solid min-h-11 px-4 text-sm" disabled={!data}
-          onClick={() => setEditor({})}>Log opportunity</button>
+          onClick={() => setEditor({})}>Log missed opportunity</button>
       </div>
       {error ? (
         <p className="ui-panel p-4 text-sm text-coral" role="alert">
@@ -251,9 +249,12 @@ function ExecutionWorkspace({ accountLabel }) {
       ) : !data ? (
         <p className="ui-panel p-4 text-sm text-mist" role="status">Loading opportunities…</p>
       ) : view === "dashboard" ? (
-        <ExecutionDashboard byDay={byDay} today={today} />
+        <ExecutionDashboard byDay={byDay} today={today}>
+          <MissedOpportunityHistory rows={missed} reasons={data.reasons} onEdit={setEditor} onPreview={setPreview} />
+        </ExecutionDashboard>
       ) : view === "calendar" ? (
-        <ExecutionCalendar byDay={byDay} date={date} today={today} onSelectDate={setDate} onOpenLog={openDay} />
+        <ExecutionCalendar byDay={byDay} date={date} today={today} onSelectDate={setDate}
+          reasons={data.reasons} onEdit={setEditor} onPreview={setPreview} />
       ) : (
         <>
           <div className="flex flex-wrap items-end gap-2">
@@ -264,7 +265,7 @@ function ExecutionWorkspace({ accountLabel }) {
             <button type="button" className="ui-button min-h-11 px-3 text-sm" onClick={() => setDate(today)}>Today</button>
             <button type="button" className="ui-button min-h-11 px-3 text-sm" disabled={!date} onClick={() => setDate("")}>All dates</button>
           </div>
-          <TrainingTracker opportunities={datedOpportunities} />
+          <TrainingTracker opportunities={date ? byDay.get(date) ?? [] : performance} />
           <section aria-labelledby="opportunity-log-title" className="ui-panel min-w-0 px-4 py-4 sm:px-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
@@ -302,5 +303,5 @@ function ExecutionWorkspace({ accountLabel }) {
 export default function ExecutionPsychologyPage() {
   const { user } = useAuth();
   const accountLabel = user?.activeAccountScope === "LIVE" ? "Live" : "Simulator";
-  return <ExecutionWorkspace key={`${user?.id}:${user?.activeAccountScope}`} accountLabel={accountLabel} />;
+  return <ExecutionWorkspace key={`${user?.id}:${user?.activeAccountScope}:${user?.liveDataStartDate}`} accountLabel={accountLabel} />;
 }

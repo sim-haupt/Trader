@@ -74,6 +74,9 @@ async function saveOpportunity(req, res) {
   const reasonOptions = defaultReasons[status];
   const estimatedMove = status === "MISSED" ? missedMoveCents ?? null : null;
 
+  if (executed && !req.params.id) {
+    throw new ApiError(400, "Taken setups are counted automatically from trade history.");
+  }
   if (reasonOptions && !Object.hasOwn(reasonOptions, skipReason)) {
     const preset = skipReason && await prisma.opportunityReasonPreset.findUnique({
       where: { id: skipReason, userId: req.user.id, status },
@@ -110,7 +113,7 @@ async function saveOpportunity(req, res) {
   };
   const opportunity = req.params.id
     ? await prisma.executionOpportunity.update({
-      where: { id: req.params.id, ...scope(req.user) }, data, select: opportunityFields
+      where: { id: req.params.id, ...scope(req.user), ...(executed && { status: "EXECUTED" }) }, data, select: opportunityFields
     })
     : await prisma.executionOpportunity.create({
       data: { ...data, ...scope(req.user) }, select: opportunityFields
@@ -121,7 +124,7 @@ async function saveOpportunity(req, res) {
 router.use(authenticate);
 
 router.get("/", asyncHandler(async (req, res) => {
-  const [opportunities, presets] = await Promise.all([
+  const [opportunities, presets, trades] = await Promise.all([
     prisma.executionOpportunity.findMany({
       where: scope(req.user),
       select: opportunityFields,
@@ -131,11 +134,15 @@ router.get("/", asyncHandler(async (req, res) => {
       where: { userId: req.user.id },
       select: { id: true, label: true, status: true },
       orderBy: { label: "asc" }
+    }),
+    prisma.trade.findMany({
+      where: buildTradeWhere(req.user),
+      select: { id: true, entryDate: true }
     })
   ]);
   const reasons = { MISSED: { ...defaultReasons.MISSED }, AVOIDED: { ...defaultReasons.AVOIDED } };
   for (const { id, label, status } of presets) reasons[status][id] = label;
-  res.json({ success: true, data: { opportunities, reasons } });
+  res.json({ success: true, data: { opportunities, reasons, trades } });
 }));
 
 router.post("/reasons", validate(z.object({

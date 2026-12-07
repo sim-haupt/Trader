@@ -3,7 +3,7 @@ import { showCentsPerShare, showNumber, showPercent } from "./formatMetrics";
 import { trainingTarget } from "./metrics";
 import { performancePeriods } from "./performance";
 import { opportunityTone, resultTone } from "./opportunityColors";
-import SetupMixBar from "./SetupMixBar";
+
 
 const shortDate = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 const monthLabel = new Intl.DateTimeFormat("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
@@ -17,7 +17,7 @@ function periodLabel(period, granularity) {
   return shortDate.formatRange(first, last);
 }
 
-export default function ExecutionDashboard({ byDay, today }) {
+export default function ExecutionDashboard({ byDay, today, children }) {
   const [granularity, setGranularity] = useState("weekly");
   const [through, setThrough] = useState(today);
   const periods = performancePeriods(byDay, through, granularity);
@@ -52,11 +52,10 @@ export default function ExecutionDashboard({ byDay, today }) {
         </div>
         <div className="mt-5 grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
           <div>
-            <p className="text-sm text-mist">Setup execution rate</p>
+            <p className="text-sm text-mist">Setup execution rate · {trainingTarget}% target</p>
             <p className="mt-1 text-4xl font-semibold tabular-nums">{showPercent(current.executionRate)}</p>
             <p className="mt-2 text-sm text-mist">
-              {current.valid ? `${current.executed} taken of ${current.valid} valid setups` : "No classified valid setups in this period."}
-              {current.pending > 0 && ` · ${current.pending} pending`}
+              {current.valid ? `${current.executed} taken from trade history · ${current.missed} missed (${showPercent(current.missedRate)})` : "No trades or missed setups in this period."}
             </p>
             {change != null && (
               <p className="mt-1 text-sm tabular-nums">
@@ -67,10 +66,10 @@ export default function ExecutionDashboard({ byDay, today }) {
           <dl className="grid grid-cols-2 gap-3 border-t border-[var(--line)] pt-3 sm:grid-cols-3 sm:border-l sm:border-t-0 sm:pl-4 sm:pt-0">
             {[
               ["Hesitation rate", showPercent(current.hesitationRate)],
-              ["Rule adherence", showPercent(current.adherence)],
-              ["Avg. fear score", showNumber(current.averageFear, " / 10")],
-              ["Avg. entry delay", showNumber(current.averageDelay, " s")],
-              ["Correctly avoided", showNumber(current.avoided)],
+              ["Missed setups", showNumber(current.missed)],
+              ["Missed winners", showNumber(current.winners), current.winners ? opportunityTone.WIN : ""],
+              ["Missed losers", showNumber(current.losers), current.losers ? opportunityTone.LOSS : ""],
+              ["Outcome pending", showNumber(current.unknown)],
               ["Missed setup net estimate", showCentsPerShare(current.potentialNet), resultTone(current.potentialNet)]
             ].map(([label, value, tone]) => (
               <div key={label} className="min-w-0">
@@ -82,21 +81,17 @@ export default function ExecutionDashboard({ byDay, today }) {
         </div>
       </section>
 
+      {children}
       <section aria-labelledby="execution-trend-title" className="ui-panel px-4 py-4 sm:px-5">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 id="execution-trend-title" className="text-base font-semibold">Execution rate over time</h2>
-          <div className="flex flex-wrap gap-x-3 gap-y-1 text-sm text-mist">
-            <span className={opportunityTone.EXECUTED}>Taken</span>
-            <span className={opportunityTone.MISSED}>Missed</span>
-            <span><span aria-hidden="true" className="mr-1.5 inline-block h-3 w-px align-middle bg-white" />{trainingTarget}% training target</span>
-          </div>
+          <h2 id="execution-trend-title" className="text-base font-semibold">Missed opportunities over time</h2>
         </div>
         <table className="mt-3 w-full table-fixed text-sm">
           <thead className="text-mist">
             <tr>
               <th scope="col" className="w-[36%] py-2 text-left font-medium sm:w-1/4">Period</th>
-              <th scope="col" className="py-2 text-right font-medium">Execution rate</th>
-              <th scope="col" className="w-[28%] py-2 text-right font-medium sm:w-1/4">Taken / valid</th>
+              <th scope="col" className="py-2 text-right font-medium">Missed rate</th>
+              <th scope="col" className="w-[28%] py-2 text-right font-medium sm:w-1/4">Missed / valid</th>
             </tr>
           </thead>
           <tbody className="tabular-nums">
@@ -105,11 +100,13 @@ export default function ExecutionDashboard({ byDay, today }) {
                 <th scope="row" className="py-2 pr-2 text-left font-medium">{periodLabel(period, granularity)}</th>
                 <td className="py-2 text-right">
                   <div className="flex items-center justify-end gap-2 sm:gap-3">
-                    <SetupMixBar className="hidden w-full min-[360px]:block" executionRate={period.executionRate} showTarget />
-                    <span className="min-w-[4rem] shrink-0">{showPercent(period.executionRate)}</span>
+                    <div className="hidden h-1 w-full bg-white/10 min-[360px]:block" aria-hidden="true">
+                      <div className="h-full bg-amber/65" style={{ width: `${period.missedRate ?? 0}%` }} />
+                    </div>
+                    <span className="min-w-[4rem] shrink-0">{showPercent(period.missedRate)}</span>
                   </div>
                 </td>
-                <td className="py-2 text-right text-mist">{period.executed} / {period.valid}</td>
+                <td className="py-2 text-right text-mist">{period.missed} / {period.valid}</td>
               </tr>
             ))}
           </tbody>
