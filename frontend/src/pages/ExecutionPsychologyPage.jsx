@@ -175,7 +175,8 @@ function ExecutionWorkspace({ accountLabel }) {
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
   const [filter, setFilter] = useState("");
-  const [date, setDate] = useState(() => getMarketDayKey(new Date()));
+  const [date, setDate] = useState("");
+  const [calendarDate, setCalendarDate] = useState("");
   const [params] = useSearchParams();
   const [editor, setEditor] = useState(null);
   const [preview, setPreview] = useState(null);
@@ -191,7 +192,9 @@ function ExecutionWorkspace({ accountLabel }) {
 
   const today = getMarketDayKey(new Date());
   const { opportunities, trades } = data ?? {};
-  const performance = useMemo(() => opportunities ? performanceRows(opportunities, trades) : [], [opportunities, trades]);
+  const { startDay, rows: performance } = useMemo(
+    () => performanceRows(opportunities ?? [], trades ?? []), [opportunities, trades]
+  );
   const byDay = useMemo(() => groupByTradingDay(performance), [performance]);
   const missed = useMemo(() => data?.opportunities.filter((row) => row.status === "MISSED") ?? [], [data?.opportunities]);
   const view = workspaceViews.some(([key]) => params.get("view") === key) ? params.get("view") : "dashboard";
@@ -249,18 +252,19 @@ function ExecutionWorkspace({ accountLabel }) {
       ) : !data ? (
         <p className="ui-panel p-4 text-sm text-mist" role="status">Loading opportunities…</p>
       ) : view === "dashboard" ? (
-        <ExecutionDashboard byDay={byDay} today={today}>
+        <ExecutionDashboard byDay={byDay} opportunities={performance} today={today} startDay={startDay}>
           <MissedOpportunityHistory rows={missed} reasons={data.reasons} onEdit={setEditor} onPreview={setPreview} />
         </ExecutionDashboard>
       ) : view === "calendar" ? (
-        <ExecutionCalendar byDay={byDay} date={date} today={today} onSelectDate={setDate}
+        <ExecutionCalendar byDay={byDay} date={calendarDate} today={today} onSelectDate={setCalendarDate}
           reasons={data.reasons} onEdit={setEditor} onPreview={setPreview} />
       ) : (
         <>
           <div className="flex flex-wrap items-end gap-2">
             <label className="grid gap-1 text-sm text-mist">
               Trading date (ET)
-              <input type="date" className="ui-input w-auto" value={date} onChange={(event) => setDate(event.target.value)} />
+              <input type="date" className="ui-input w-auto" value={date} min={startDay ?? undefined}
+                onChange={(event) => setDate(event.target.value)} />
             </label>
             <button type="button" className="ui-button min-h-11 px-3 text-sm" onClick={() => setDate(today)}>Today</button>
             <button type="button" className="ui-button min-h-11 px-3 text-sm" disabled={!date} onClick={() => setDate("")}>All dates</button>
@@ -270,7 +274,7 @@ function ExecutionWorkspace({ accountLabel }) {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 id="opportunity-log-title" className="text-base font-semibold">Opportunity log</h2>
-                <p className="mt-0.5 text-sm text-mist">{accountLabel} account</p>
+                <p className="mt-0.5 text-sm text-mist">{accountLabel} account · {date || "All dates"}</p>
               </div>
               <select className="ui-input w-auto" aria-label="Filter opportunities by status" value={filter}
                 onChange={(event) => setFilter(event.target.value)}>
@@ -293,7 +297,8 @@ function ExecutionWorkspace({ accountLabel }) {
           </section>
         </>
       )}
-      {editor && <OpportunityEditor opportunity={editor.id ? editor : null} date={view === "dashboard" ? today : date} reasons={data.reasons}
+      {editor && <OpportunityEditor opportunity={editor.id ? editor : null}
+        date={(view === "calendar" ? calendarDate : view === "log" ? date : "") || today} reasons={data.reasons}
         onAddReason={addReason} onSave={save} onDelete={remove} onClose={() => setEditor(null)} />}
       {preview && <OpportunityScreenshot opportunity={preview} onClose={() => setPreview(null)} />}
     </div>

@@ -22,19 +22,28 @@ export function groupByTradingDay(opportunities) {
 
 // Trade history owns the taken count and entry time. A legacy log can supply annotations for its trade.
 export function performanceRows(opportunities, trades) {
+  const firstOpportunity = opportunities.reduce(
+    (first, row) => first == null || row.identifiedAt < first ? row.identifiedAt : first,
+    null
+  );
+  if (firstOpportunity == null) return { startDay: null, rows: [] };
+  const startDay = getMarketDayKey(firstOpportunity);
   const manual = [];
   const annotations = new Map();
   for (const row of opportunities) {
     if (row.status !== "EXECUTED") manual.push(row);
     else if (row.trade && !annotations.has(row.trade.id)) annotations.set(row.trade.id, row);
   }
-  const taken = trades.map((trade) => ({
-    ...annotations.get(trade.id),
-    status: "EXECUTED",
-    identifiedAt: trade.entryDate,
-    id: trade.id
-  }));
-  return [...manual, ...taken].sort((a, b) => b.identifiedAt.localeCompare(a.identifiedAt) || b.id.localeCompare(a.id));
+  const taken = trades
+    .filter(({ entryDate }) => getMarketDayKey(entryDate) >= startDay)
+    .map((trade) => ({
+      ...annotations.get(trade.id),
+      status: "EXECUTED",
+      identifiedAt: trade.entryDate,
+      id: trade.id
+    }));
+  const rows = [...manual, ...taken].sort((a, b) => b.identifiedAt.localeCompare(a.identifiedAt) || b.id.localeCompare(a.id));
+  return { startDay, rows };
 }
 
 export function monthStart(day) {

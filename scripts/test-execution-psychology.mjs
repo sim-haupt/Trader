@@ -4,7 +4,12 @@ import { groupByTradingDay, performancePeriods, performanceRows } from "../front
 
 const monday = "2026-12-07T15:00:00.000Z";
 const sunday = "2026-12-07T04:30:00.000Z"; // Sunday evening in New York
-const trades = [{ id: "one", entryDate: monday }, { id: "two", entryDate: monday }, { id: "three", entryDate: sunday }];
+const trades = [
+  { id: "one", entryDate: monday },
+  { id: "two", entryDate: monday },
+  { id: "three", entryDate: "2026-12-06T15:00:00.000Z" }, // Earlier on the first trading day
+  { id: "old", entryDate: "2026-12-06T04:30:00.000Z" } // Saturday in New York
+];
 const annotations = { status: "EXECUTED", identifiedAt: sunday, trade: { id: "one" } };
 const logs = [
   { ...annotations, id: "newer", entryDelaySeconds: 2 },
@@ -15,7 +20,8 @@ const logs = [
   { id: "avoided", status: "AVOIDED", identifiedAt: monday }
 ];
 
-const rows = performanceRows(logs, trades);
+const { startDay, rows } = performanceRows(logs, trades);
+assert.equal(startDay, "2026-12-06");
 const total = measureOpportunities(rows);
 assert.equal(total.executed, 3);
 assert.equal(total.missed, 1);
@@ -28,6 +34,6 @@ assert.equal(current.executed, 2);
 assert.equal(current.missed, 1);
 assert.equal(previous.executed, 1);
 assert.equal(previous.missedRate, 0);
-assert.equal(measureOpportunities(performanceRows(logs, [])).missedRate, 100);
-assert.equal(measureOpportunities(performanceRows([], [])).missedRate, null);
+assert.equal(measureOpportunities(performanceRows(logs, []).rows).missedRate, 100);
+assert.deepEqual(performanceRows([], trades), { startDay: null, rows: [] });
 console.log("Execution history counts and ET period boundaries passed.");
