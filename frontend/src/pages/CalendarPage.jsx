@@ -35,6 +35,18 @@ const PNL_MODES = [
   { key: "GROSS", label: "Gross" },
   { key: "NET", label: "Net" }
 ];
+const RESULT_MODES = [
+  { key: "PNL", label: "P&L" },
+  { key: "PER_SHARE", label: "Avg ¢/share" }
+];
+const centsFormatter = new Intl.NumberFormat("en-US", {
+  maximumFractionDigits: 2,
+  signDisplay: "exceptZero"
+});
+
+function formatCentsPerShare(value) {
+  return value === null ? "—" : `${centsFormatter.format(value * 100)}¢`;
+}
 
 function getDayKey(date) {
   const formatted = formatDateTimeLocal(date);
@@ -299,22 +311,12 @@ function calculateSummary(monthDays, pnlMode) {
   };
 }
 
-function getDayTone(stats, isCurrentMonth, pnlMode) {
-  if (!isCurrentMonth || !stats) {
+function getDayTone(value) {
+  if (value === null) {
     return "bg-white/[0.025] text-mist";
   }
 
-  const pnl = getStatsPnl(stats, pnlMode);
-
-  if (pnl > 0) {
-    return "bg-[linear-gradient(180deg,rgba(52,224,161,0.26),rgba(52,224,161,0.11))] text-mint";
-  }
-
-  if (pnl < 0) {
-    return "bg-[linear-gradient(180deg,rgba(255,95,122,0.24),rgba(255,95,122,0.1))] text-coral";
-  }
-
-  return "bg-white/[0.04] text-mist";
+  return value === 0 ? "bg-white/[0.04] text-mist" : getSummaryTone(value);
 }
 
 function getSummaryTone(value) {
@@ -337,35 +339,24 @@ function getAlpha(value, maxValue) {
   return Math.min(0.58, 0.1 + (Math.abs(value) / maxValue) * 0.34);
 }
 
-function getDayStyle(stats, monthScale, pnlMode) {
-  if (!stats) {
+function getDayStyle(value, monthScale, showPerShare) {
+  if (!value) {
     return undefined;
   }
 
-  const pnl = getStatsPnl(stats, pnlMode);
+  const isGain = value > 0;
+  const alpha = getAlpha(value, isGain ? monthScale.maxWin : monthScale.maxLoss);
+  const rgb = isGain ? "52,224,161" : "255,95,122";
+  const weakerAlpha = alpha * (isGain ? 0.34 : 0.32);
+  const tint = `rgba(${rgb}, ${alpha})`;
 
-  if (pnl > 0) {
-    const alpha = getAlpha(pnl, monthScale.maxWin);
-
-    return {
-      background: `linear-gradient(180deg, rgba(52,224,161,${alpha}), rgba(52,224,161,${alpha * 0.34}))`,
-      borderColor: `rgba(52, 224, 161, ${Math.min(0.36, 0.12 + alpha * 0.3)})`
-    };
-  }
-
-  if (pnl < 0) {
-    const alpha = getAlpha(pnl, monthScale.maxLoss);
-
-    return {
-      background: `linear-gradient(180deg, rgba(255,95,122,${alpha}), rgba(255,95,122,${alpha * 0.32}))`,
-      borderColor: `rgba(255, 95, 122, ${Math.min(0.36, 0.12 + alpha * 0.3)})`
-    };
-  }
-
-  return undefined;
+  return {
+    background: showPerShare ? `rgba(${rgb}, ${alpha * 0.6})` : `linear-gradient(180deg, ${tint}, rgba(${rgb}, ${weakerAlpha}))`,
+    borderColor: `rgba(${rgb}, ${Math.min(0.36, 0.12 + alpha * 0.3)})`
+  };
 }
 
-function getWeekStats(week, pnlMode) {
+function getWeekStats(week, getValue, precision) {
   return week.reduce(
     (sum, day) => {
       if (!day.isCurrentMonth || !day.stats) {
@@ -373,11 +364,11 @@ function getWeekStats(week, pnlMode) {
       }
 
       return {
-        pnl: Number((sum.pnl + getStatsPnl(day.stats, pnlMode)).toFixed(2)),
+        value: Number((sum.value + getValue(day.stats)).toFixed(precision)),
         trades: sum.trades + day.stats.trades
       };
     },
-    { pnl: 0, trades: 0 }
+    { value: 0, trades: 0 }
   );
 }
 
@@ -389,6 +380,15 @@ function getStatsPerShare(stats, pnlMode) {
   return pnlMode === "NET"
     ? Number(stats.netPerShareTotal || 0)
     : Number(stats.perShareTotal || 0);
+}
+
+function getAveragePerShare(total, trades) {
+  return trades ? Number((total / trades).toFixed(4)) : null;
+}
+
+function getWeekAveragePerShare(week, pnlMode) {
+  const { value, trades } = getWeekStats(week, (stats) => getStatsPerShare(stats, pnlMode), 4);
+  return { value: getAveragePerShare(value, trades), trades };
 }
 
 function getMonthPeriodDays(month, selectedWeekIndex = null) {
@@ -474,12 +474,14 @@ function CalendarToolbar({
   selectedMonthIndex,
   viewMode,
   pnlMode,
+  resultMode,
   onSelectedMonthChange,
   onViewModeChange,
-  onPnlModeChange
+  onPnlModeChange,
+  onResultModeChange
 }) {
   return (
-    <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+    <div className="flex flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-center lg:justify-between">
       <div className="flex flex-wrap items-center gap-3">
         <select
           value={selectedMonthIndex}
@@ -497,6 +499,19 @@ function CalendarToolbar({
       </div>
 
       <div className="flex flex-wrap items-center gap-3">
+        <div className="ui-segment" role="group" aria-label="Calendar results">
+          {RESULT_MODES.map((option) => (
+            <button
+              key={option.key}
+              type="button"
+              data-active={resultMode === option.key}
+              aria-pressed={resultMode === option.key}
+              onClick={() => onResultModeChange(option.key)}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
         <div className="ui-segment">
           {PNL_MODES.map((option) => (
             <button
@@ -530,28 +545,33 @@ function MonthCalendar({
   month,
   compact = false,
   pnlMode,
+  showPerShare,
   onSelectDay,
   selectedWeekIndex = null,
   onWeekToggle
 }) {
+  const getValue = (stats) => showPerShare
+    ? getAveragePerShare(getStatsPerShare(stats, pnlMode), stats.trades)
+    : getStatsPnl(stats, pnlMode);
+  const formatValue = showPerShare ? formatCentsPerShare : formatCurrency;
   const monthScale = month.weeks.flat().reduce(
     (scale, day) => {
       if (!day.isCurrentMonth || !day.stats) {
         return scale;
       }
 
-      const pnl = getStatsPnl(day.stats, pnlMode);
+      const value = getValue(day.stats);
 
       return {
-        maxWin: Math.max(scale.maxWin, pnl > 0 ? pnl : 0),
-        maxLoss: Math.max(scale.maxLoss, pnl < 0 ? Math.abs(pnl) : 0)
+        maxWin: Math.max(scale.maxWin, value),
+        maxLoss: Math.max(scale.maxLoss, -value)
       };
     },
-    { maxWin: 1, maxLoss: 1 }
+    { maxWin: showPerShare ? 0 : 1, maxLoss: showPerShare ? 0 : 1 }
   );
 
   return (
-    <div className="grid grid-cols-[repeat(7,minmax(0,1fr))_minmax(70px,0.72fr)] gap-1">
+    <div className={`grid grid-cols-[repeat(7,minmax(0,1fr))_minmax(70px,0.72fr)] gap-1 ${showPerShare ? "min-w-[30rem]" : ""}`}>
       {weekdayLabels.map((label) => (
         <div key={label} className="ui-title px-1 pb-2 text-center text-[10px] text-white/48">
           {label}
@@ -560,46 +580,54 @@ function MonthCalendar({
       <div className="ui-title px-1 pb-2 text-center text-[10px] text-white/48">WK</div>
 
       {month.weeks.map((week, index) => {
-        const weekStats = getWeekStats(week, pnlMode);
+        const weekStats = showPerShare
+          ? getWeekAveragePerShare(week, pnlMode)
+          : getWeekStats(week, getValue, 2);
         const isSelectedWeek = selectedWeekIndex === index;
         const weekButtonEnabled = !compact && typeof onWeekToggle === "function";
 
         return (
           <Fragment key={`${month.label}-week-${index}`}>
-            {week.map((day) => (
-              <button
-                type="button"
-                key={day.dayKey}
-                onClick={() => {
-                  if (day.isCurrentMonth && day.stats) {
-                    onSelectDay(day.dayKey);
-                  }
-                }}
-                disabled={!day.isCurrentMonth || !day.stats}
-                className={`min-h-[86px] rounded-[5px] border border-[var(--line)] p-2 text-left transition ${
-                  compact ? "min-h-[62px]" : "sm:min-h-[104px]"
-                } ${day.isCurrentMonth && day.stats ? "cursor-pointer hover:brightness-110" : "cursor-default"} ${
-                  day.isCurrentMonth ? getDayTone(day.stats, true, pnlMode) : "opacity-40"
-                } ${day.isCurrentMonth && !day.isMarketDay && !day.stats ? "opacity-55 saturate-50" : ""}`}
-                style={day.isCurrentMonth ? getDayStyle(day.stats, monthScale, pnlMode) : undefined}
-              >
-                <div className="text-xs font-semibold text-white/80">{day.dayNumber}</div>
-                {day.isCurrentMonth && day.stats ? (
-                  <div className={compact ? "mt-2" : "mt-3"}>
-                    <div className={compact ? "text-xs text-white/72" : "text-sm text-white/72"}>
-                      {day.stats.trades} trade{day.stats.trades === 1 ? "" : "s"}
+            {week.map((day) => {
+              const value = day.stats ? getValue(day.stats) : null;
+
+              return (
+                <button
+                  type="button"
+                  key={day.dayKey}
+                  onClick={() => {
+                    if (day.isCurrentMonth && day.stats) {
+                      onSelectDay(day.dayKey);
+                    }
+                  }}
+                  disabled={!day.isCurrentMonth || !day.stats}
+                  className={`min-h-[86px] rounded-[5px] border border-[var(--line)] p-2 text-left transition ${
+                    compact ? "min-h-[62px]" : "sm:min-h-[104px]"
+                  } ${
+                    showPerShare ? "flex flex-col items-start px-1.5" : ""
+                  } ${day.isCurrentMonth && day.stats ? "cursor-pointer hover:brightness-110" : "cursor-default"} ${
+                    day.isCurrentMonth ? getDayTone(value) : "opacity-40"
+                  } ${day.isCurrentMonth && !day.isMarketDay && !day.stats ? "opacity-55 saturate-50" : ""}`}
+                  style={day.isCurrentMonth ? getDayStyle(value, monthScale, showPerShare) : undefined}
+                >
+                  <div className="text-xs font-semibold text-white/80">{day.dayNumber}</div>
+                  {day.isCurrentMonth && day.stats ? (
+                    <div className={compact ? "mt-2" : "mt-3"}>
+                      <div className={compact || showPerShare ? "text-xs text-white/72" : "text-sm text-white/72"}>
+                        {day.stats.trades} trade{day.stats.trades === 1 ? "" : "s"}
+                      </div>
+                      <div className={`mt-1 font-semibold tabular-nums ${showPerShare ? "text-sm" : compact ? "text-base" : "text-lg"} ${getSummaryTone(value)}`}>
+                        {formatValue(value)}
+                      </div>
                     </div>
-                    <div className={`mt-1 font-semibold ${compact ? "text-base" : "text-lg"} ${getSummaryTone(getStatsPnl(day.stats, pnlMode))}`}>
-                      {formatCurrency(getStatsPnl(day.stats, pnlMode))}
+                  ) : day.isCurrentMonth ? (
+                    <div className="mt-2 text-[10px] font-medium text-white/34">
+                      {day.isMarketDay ? "No trades" : "Market closed"}
                     </div>
-                  </div>
-                ) : day.isCurrentMonth ? (
-                  <div className="mt-2 text-[10px] font-medium text-white/34">
-                    {day.isMarketDay ? "No trades" : "Market closed"}
-                  </div>
-                ) : null}
-              </button>
-            ))}
+                  ) : null}
+                </button>
+              );
+            })}
 
             <button
               type="button"
@@ -618,10 +646,10 @@ function MonthCalendar({
               title={weekButtonEnabled ? (isSelectedWeek ? "Show full month" : `Show week ${index + 1}`) : undefined}
             >
               <div className={`ui-title text-[9px] ${isSelectedWeek ? "text-white/76" : "text-white/52"}`}>WK {index + 1}</div>
-              <div className={`mt-1 text-sm font-semibold ${getSummaryTone(weekStats.pnl)}`}>
-                {formatCurrency(weekStats.pnl)}
+              <div className={`mt-1 text-sm font-semibold tabular-nums ${getSummaryTone(weekStats.value)}`}>
+                {formatValue(weekStats.value)}
               </div>
-              {!compact && (
+              {(!compact || showPerShare) && (
                 <div className="mt-1 text-[10px] text-white/44">
                   {weekStats.trades} trade{weekStats.trades === 1 ? "" : "s"}
                 </div>
@@ -866,22 +894,30 @@ function MonthPanel({
   onSelectDay,
   compact = false,
   pnlMode,
+  showPerShare,
   onOpen,
   selectedWeekIndex = null,
   onWeekToggle
 }) {
-  const titlePrefix =
-    !compact && selectedWeekIndex !== null && selectedWeekIndex !== undefined
-      ? `${month.label} · Week ${selectedWeekIndex + 1}`
-      : month.label;
+  const isWeekSelected = selectedWeekIndex !== null;
+  const titlePrefix = isWeekSelected ? `${month.label} · Week ${selectedWeekIndex + 1}` : month.label;
+  const summaryTrades = month.grossSummary.trades;
+  const perShareSummary = showPerShare && (isWeekSelected
+    ? getWeekAveragePerShare(month.weeks[selectedWeekIndex], pnlMode)
+    : {
+        value: getAveragePerShare(getStatsPerShare(month.grossSummary, pnlMode), summaryTrades),
+        trades: summaryTrades
+      });
 
   return (
     <Card
-      title={`${titlePrefix} · P&L by day`}
+      title={`${titlePrefix} · ${showPerShare ? "Avg cents per share" : "P&L by day"}`}
       subtitle={
-        selectedWeekIndex !== null && selectedWeekIndex !== undefined
-          ? "Week metrics are selected. Click the highlighted week tile to return to the full month."
-          : "Color is scaled to the largest day in this month."
+        showPerShare
+          ? compact ? undefined : "Average P&L per share across trades. Each trade has equal weight."
+          : isWeekSelected
+            ? "Week metrics are selected. Click the highlighted week tile to return to the full month."
+            : "Color is scaled to the largest day in this month."
       }
       className="calendar-panel dashboard-page-widget shadow-none"
       bodyClassName="gap-5"
@@ -893,16 +929,27 @@ function MonthPanel({
         ) : null
       }
     >
-      <div className={compact ? "grid gap-4" : "grid gap-5 2xl:grid-cols-[minmax(0,1.4fr)_minmax(360px,0.8fr)]"}>
-        <MonthCalendar
-          month={month}
-          compact={compact}
-          pnlMode={pnlMode}
-          onSelectDay={onSelectDay}
-          selectedWeekIndex={selectedWeekIndex}
-          onWeekToggle={onWeekToggle}
-        />
-        {!compact && (
+      {perShareSummary && (
+        <div className="flex items-baseline gap-3 text-sm text-white/72">
+          <span>{perShareSummary.trades.toLocaleString("en-US")} trade{perShareSummary.trades === 1 ? "" : "s"}</span>
+          <span className={`text-lg font-semibold tabular-nums ${getSummaryTone(perShareSummary.value)}`}>
+            {formatCentsPerShare(perShareSummary.value)}
+          </span>
+        </div>
+      )}
+      <div className={compact || showPerShare ? "grid gap-4" : "grid gap-5 2xl:grid-cols-[minmax(0,1.4fr)_minmax(360px,0.8fr)]"}>
+        <div className={showPerShare ? "min-w-0 overflow-x-auto" : undefined}>
+          <MonthCalendar
+            month={month}
+            compact={compact}
+            pnlMode={pnlMode}
+            showPerShare={showPerShare}
+            onSelectDay={onSelectDay}
+            selectedWeekIndex={selectedWeekIndex}
+            onWeekToggle={onWeekToggle}
+          />
+        </div>
+        {!compact && !showPerShare && (
           <MonthSummary
             month={month}
             compact={compact}
@@ -911,7 +958,7 @@ function MonthPanel({
           />
         )}
       </div>
-      {!compact && <MonthCharts month={month} pnlMode={pnlMode} selectedWeekIndex={selectedWeekIndex} />}
+      {!compact && !showPerShare && <MonthCharts month={month} pnlMode={pnlMode} selectedWeekIndex={selectedWeekIndex} />}
     </Card>
   );
 }
@@ -924,6 +971,8 @@ function CalendarPage() {
   const [selectedWeekIndex, setSelectedWeekIndex] = useState(null);
   const [viewMode, setViewMode] = useState("MONTH");
   const [pnlMode, setPnlMode] = useState("GROSS");
+  const [resultMode, setResultMode] = useState("PNL");
+  const showPerShare = resultMode === "PER_SHARE";
   const {
     data: trades,
     loading,
@@ -1004,6 +1053,7 @@ function CalendarPage() {
           selectedMonthIndex={selectedMonth?.monthIndex ?? 0}
           viewMode={viewMode}
           pnlMode={pnlMode}
+          resultMode={resultMode}
           onSelectedMonthChange={(monthIndex) => {
             setSelectedMonthIndex(monthIndex);
             setSelectedWeekIndex(null);
@@ -1014,6 +1064,7 @@ function CalendarPage() {
             setViewMode(nextViewMode);
           }}
           onPnlModeChange={setPnlMode}
+          onResultModeChange={setResultMode}
         />
       </Card>
 
@@ -1021,6 +1072,7 @@ function CalendarPage() {
         <MonthPanel
           month={selectedMonth}
           pnlMode={pnlMode}
+          showPerShare={showPerShare}
           selectedWeekIndex={selectedWeekIndex}
           onWeekToggle={setSelectedWeekIndex}
           onSelectDay={(dayKey) => navigate(`/journal?day=${dayKey}`)}
@@ -1033,6 +1085,7 @@ function CalendarPage() {
               month={month}
               compact
               pnlMode={pnlMode}
+              showPerShare={showPerShare}
               onOpen={() => {
                 setSelectedMonthIndex(month.monthIndex);
                 setSelectedWeekIndex(null);
