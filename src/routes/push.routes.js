@@ -4,7 +4,7 @@ const prisma = require("../config/prisma");
 const asyncHandler = require("../middleware/async-handler");
 const { authenticate } = require("../middleware/auth.middleware");
 const validate = require("../middleware/validate.middleware");
-const { getPublicKey, isPushEndpoint } = require("../services/import-push.service");
+const { getPublicKey, isPushEndpoint, notifyFinishedDay } = require("../services/import-push.service");
 const ApiError = require("../utils/ApiError");
 
 const endpoint = z.string().max(2048).refine(isPushEndpoint);
@@ -28,6 +28,11 @@ router.post("/status", validate(deviceSchema.partial()), asyncHandler(async (req
   });
 
   res.json({ success: true, data: { publicKey, enabled: Boolean(subscription) } });
+}));
+
+router.post("/finish-day", asyncHandler(async (req, res) => {
+  await notifyFinishedDay(req.user);
+  res.json({ success: true });
 }));
 
 router.put("/subscription", validate(subscriptionSchema), asyncHandler(async (req, res) => {

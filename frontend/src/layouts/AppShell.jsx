@@ -3,6 +3,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useNotifications } from "../context/NotificationContext";
 import PositionSizingDialog from "../components/PositionSizingDialog";
+import api from "../services/api";
 import journalService from "../services/journalService";
 import setupService from "../services/setupService";
 import tagService from "../services/tagService";
@@ -35,6 +36,19 @@ function PositionSizingButton({ onClick, className }) {
     <button type="button" aria-haspopup="dialog" className={className} onClick={onClick}>
       <span className="text-white/42"><NavIcon path="M4 5h16v14H4zM4 10h16M9 10v9M14 10v9" /></span>
       <span>Position sizing</span>
+    </button>
+  );
+}
+
+function FinishDayButton({ onClick, sending, disabled }) {
+  return (
+    <button
+      type="button"
+      className="ui-button w-full justify-center px-4 py-2.5 text-sm disabled:opacity-60"
+      onClick={onClick}
+      disabled={sending || disabled}
+    >
+      {sending ? "Sending…" : "Finish day"}
     </button>
   );
 }
@@ -86,6 +100,7 @@ function AppShell() {
   const { user, logout, updateSettings } = useAuth();
   const { notify } = useNotifications();
   const [isSwitchingAccount, setIsSwitchingAccount] = useState(false);
+  const [isFinishingDay, setIsFinishingDay] = useState(false);
   const [desktopMenuOpen, setDesktopMenuOpen] = useState(() => {
     try {
       return localStorage.getItem("trader-sidebar-collapsed") !== "true";
@@ -135,6 +150,18 @@ function AppShell() {
       notify({ title: "Could not switch account", description: err.message, tone: "error" });
     } finally {
       setIsSwitchingAccount(false);
+    }
+  }
+
+  async function handleFinishDay() {
+    setIsFinishingDay(true);
+    try {
+      await api.post("/push/finish-day");
+      notify({ title: "Day summary sent", tone: "success" });
+    } catch (error) {
+      notify({ title: "Could not send day summary", description: error.message, tone: "error" });
+    } finally {
+      setIsFinishingDay(false);
     }
   }
 
@@ -216,7 +243,7 @@ function AppShell() {
                   role="switch"
                   aria-checked={isLiveAccount}
                   aria-label="Switch active account"
-                  disabled={isSwitchingAccount}
+                  disabled={isSwitchingAccount || isFinishingDay}
                   onClick={handleAccountScopeToggle}
                   className="relative grid h-9 w-full grid-cols-2 overflow-hidden rounded-[6px] border border-[var(--line)] bg-white/[0.04] p-1 text-xs font-semibold transition disabled:cursor-wait disabled:opacity-60"
                 >
@@ -236,6 +263,7 @@ function AppShell() {
                 </button>
               </div>
             </div>
+            <FinishDayButton onClick={handleFinishDay} sending={isFinishingDay} disabled={isSwitchingAccount} />
             <button
               type="button"
               onClick={logout}
@@ -324,13 +352,16 @@ function AppShell() {
                 >
                   Import Trades
                 </button>
-                <button
-                  type="button"
-                  onClick={logout}
-                  className="rounded-[6px] border border-[var(--line)] bg-black px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#1f1f1f]"
-                >
-                  Logout
-                </button>
+                <div className="flex w-full flex-col gap-2">
+                  <FinishDayButton onClick={handleFinishDay} sending={isFinishingDay} disabled={isSwitchingAccount} />
+                  <button
+                    type="button"
+                    onClick={logout}
+                    className="rounded-[6px] border border-[var(--line)] bg-black px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#1f1f1f]"
+                  >
+                    Logout
+                  </button>
+                </div>
               </nav>
             </div>
           </header>

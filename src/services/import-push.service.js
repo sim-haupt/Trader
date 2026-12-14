@@ -4,6 +4,7 @@ const env = require("../config/env");
 const { marketDayKey, marketTime, shiftDay } = require("../utils/marketSession");
 const { JOURNAL_COMMISSION_FIELDS } = require("./journal.service");
 const { getTradeGrossPnl } = require("./trade.service");
+const ApiError = require("../utils/ApiError");
 
 const currency = new Intl.NumberFormat("en-US", {
   style: "currency",
@@ -16,6 +17,17 @@ const tradingDate = new Intl.DateTimeFormat("en-US", {
   day: "numeric",
   timeZone: "UTC"
 });
+
+const finishDayCurrency = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+  signDisplay: "exceptZero",
+  trailingZeroDisplay: "stripIfInteger"
+});
+
+const finishDayMonth = new Intl.DateTimeFormat("en-GB", { month: "short", timeZone: "UTC" });
+const ordinals = new Intl.PluralRules("en-GB", { type: "ordinal" });
+const ordinalSuffixes = { one: "st", two: "nd", few: "rd", other: "th" };
 
 const importTimestamp = new Intl.DateTimeFormat("en-US", {
   timeZone: "Europe/Berlin",
@@ -52,7 +64,7 @@ async function sendToDevice(subscription, payload) {
   const { endpoint, userId, p256dh, auth } = subscription;
 
   if (!isPushEndpoint(endpoint)) {
-    return;
+    return false;
   }
 
   try {
@@ -61,13 +73,72 @@ async function sendToDevice(subscription, payload) {
       TTL: 4 * 60 * 60,
       timeout: 4000
     });
+    return true;
   } catch (error) {
     if (error.statusCode === 404 || error.statusCode === 410) {
       await prisma.pushSubscription.deleteMany({ where: { endpoint, userId, p256dh, auth } });
-      return;
+    } else {
+      console.warn("Phone push delivery failed", { status: error.statusCode });
     }
+    return false;
+  }
+}
 
-    console.warn("Trade import push delivery failed", { status: error.statusCode });
+function getDailyTradeData(userId, accountScope, days) {
+  return prisma.$transaction([
+    prisma.trade.findMany({
+      where: {
+        userId,
+        accountScope,
+        entryDate: {
+          gte: marketTime(days[0], "00:00:00"),
+          lt: marketTime(shiftDay(days.at(-1), 1), "00:00:00")
+        }
+      },
+      select: { id: true, entryDate: true, grossPnl: true, netPnl: true }
+    }),
+    prisma.journalDay.findMany({
+      where: { userId, accountScope, dayKey: { in: days } },
+      select: {
+        dayKey: true,
+        ...Object.fromEntries(JOURNAL_COMMISSION_FIELDS.map((field) => [field, true]))
+      }
+    })
+  ], { isolationLevel: "RepeatableRead" });
+}
+
+function getJournalFees(day) {
+  const fees = JOURNAL_COMMISSION_FIELDS.reduce((sum, field) => sum + Number(day?.[field] ?? 0), 0);
+  return Number(fees.toFixed(2));
+}
+
+async function notifyFinishedDay(actor, now = new Date()) {
+  if (!getPublicKey()) {
+    throw new ApiError(503, "Phone notifications are unavailable on this server.");
+  }
+
+  const subscriptions = await prisma.pushSubscription.findMany({ where: { userId: actor.id } });
+  if (subscriptions.length === 0) {
+    throw new ApiError(409, "Enable notifications on your phone in Settings → Notifications first.");
+  }
+
+  const day = marketDayKey(now);
+  const [trades, [journalDay]] = await getDailyTradeData(actor.id, actor.activeAccountScope || "SIMULATOR", [day]);
+  const name = actor.name.trim().split(/\s+/)[0];
+  const gross = trades.reduce((total, trade) => total + getTradeGrossPnl(trade), 0);
+  const total = finishDayCurrency.format(Number((gross - getJournalFees(journalDay)).toFixed(2)));
+  const [year, , dayOfMonth] = day.split("-");
+  const date = Number(dayOfMonth);
+  const month = finishDayMonth.format(new Date(day));
+  const payload = JSON.stringify({
+    title: trades.length ? `${name} finished today: ${total}` : `No trade day for ${name} today`,
+    body: `${date}${ordinalSuffixes[ordinals.select(date)]} ${month} ${year}`,
+    day
+  });
+
+  const results = await Promise.allSettled(subscriptions.map((subscription) => sendToDevice(subscription, payload)));
+  if (!results.some((result) => result.status === "fulfilled" && result.value)) {
+    throw new ApiError(502, "The notification could not be sent to an enabled device.");
   }
 }
 
@@ -92,26 +163,7 @@ async function notifyTradeImport({ userId, accountScope, importedTrades, importe
   }
 
   const days = [...dailyTotals.keys()].sort();
-  const [trades, journalDays] = await prisma.$transaction([
-    prisma.trade.findMany({
-      where: {
-        userId,
-        accountScope,
-        entryDate: {
-          gte: marketTime(days[0], "00:00:00"),
-          lt: marketTime(shiftDay(days.at(-1), 1), "00:00:00")
-        }
-      },
-      select: { id: true, entryDate: true, grossPnl: true, netPnl: true }
-    }),
-    prisma.journalDay.findMany({
-      where: { userId, accountScope, dayKey: { in: days } },
-      select: {
-        dayKey: true,
-        ...Object.fromEntries(JOURNAL_COMMISSION_FIELDS.map((field) => [field, true]))
-      }
-    })
-  ], { isolationLevel: "RepeatableRead" });
+  const [trades, journalDays] = await getDailyTradeData(userId, accountScope, days);
 
   for (const trade of trades) {
     const totals = dailyTotals.get(marketDayKey(trade.entryDate));
@@ -125,11 +177,10 @@ async function notifyTradeImport({ userId, accountScope, importedTrades, importe
   }
 
   for (const day of journalDays) {
-    const fees = JOURNAL_COMMISSION_FIELDS.reduce((sum, field) => sum + Number(day[field]), 0);
-    const roundedFees = Number(fees.toFixed(2));
+    const fees = getJournalFees(day);
     const totals = dailyTotals.get(day.dayKey);
-    totals.before -= roundedFees;
-    totals.after -= roundedFees;
+    totals.before -= fees;
+    totals.after -= fees;
   }
 
   const { year, month, day: date, hour, minute } = Object.fromEntries(
@@ -157,4 +208,4 @@ async function notifyTradeImport({ userId, accountScope, importedTrades, importe
   ));
 }
 
-module.exports = { getPublicKey, isPushEndpoint, notifyTradeImport };
+module.exports = { getPublicKey, isPushEndpoint, notifyFinishedDay, notifyTradeImport };
