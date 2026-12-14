@@ -320,7 +320,7 @@ async function persistImportedTrades(actor, sourceName, validTrades, invalidRows
       userId,
       accountScope,
       importedAt: tradeImport.createdAt,
-      entryDates: tradeRows.map(({ payload }) => payload.entryDate)
+      importedTrades: tradeRows.map(({ payload: { id, entryDate } }) => ({ id, entryDate }))
     });
   } catch {
     console.warn("Unable to prepare phone notifications for trade import", { importId });

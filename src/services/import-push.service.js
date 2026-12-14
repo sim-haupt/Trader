@@ -71,8 +71,8 @@ async function sendToDevice(subscription, payload) {
   }
 }
 
-async function notifyTradeImport({ userId, accountScope, entryDates, importedAt }) {
-  if (!getPublicKey() || entryDates.length === 0) {
+async function notifyTradeImport({ userId, accountScope, importedTrades, importedAt }) {
+  if (!getPublicKey() || importedTrades.length === 0) {
     return;
   }
 
@@ -81,14 +81,17 @@ async function notifyTradeImport({ userId, accountScope, entryDates, importedAt 
     return;
   }
 
-  const importedCounts = new Map();
-  for (const entryDate of entryDates) {
+  const importedIds = new Set();
+  const dailyTotals = new Map();
+  for (const { id, entryDate } of importedTrades) {
+    importedIds.add(id);
     const day = marketDayKey(entryDate);
-    importedCounts.set(day, (importedCounts.get(day) || 0) + 1);
+    const totals = dailyTotals.get(day) || { count: 0, before: 0, after: 0 };
+    totals.count += 1;
+    dailyTotals.set(day, totals);
   }
 
-  const days = [...importedCounts.keys()].sort();
-  const totals = new Map(days.map((day) => [day, 0]));
+  const days = [...dailyTotals.keys()].sort();
   const [trades, journalDays] = await prisma.$transaction([
     prisma.trade.findMany({
       where: {
@@ -99,7 +102,7 @@ async function notifyTradeImport({ userId, accountScope, entryDates, importedAt 
           lt: marketTime(shiftDay(days.at(-1), 1), "00:00:00")
         }
       },
-      select: { entryDate: true, grossPnl: true, netPnl: true }
+      select: { id: true, entryDate: true, grossPnl: true, netPnl: true }
     }),
     prisma.journalDay.findMany({
       where: { userId, accountScope, dayKey: { in: days } },
@@ -111,15 +114,22 @@ async function notifyTradeImport({ userId, accountScope, entryDates, importedAt 
   ], { isolationLevel: "RepeatableRead" });
 
   for (const trade of trades) {
-    const day = marketDayKey(trade.entryDate);
-    if (totals.has(day)) {
-      totals.set(day, totals.get(day) + getTradeGrossPnl(trade));
+    const totals = dailyTotals.get(marketDayKey(trade.entryDate));
+    if (!totals) continue;
+
+    const pnl = getTradeGrossPnl(trade);
+    totals.after += pnl;
+    if (!importedIds.has(trade.id)) {
+      totals.before += pnl;
     }
   }
 
   for (const day of journalDays) {
     const fees = JOURNAL_COMMISSION_FIELDS.reduce((sum, field) => sum + Number(day[field]), 0);
-    totals.set(day.dayKey, totals.get(day.dayKey) - Number(fees.toFixed(2)));
+    const roundedFees = Number(fees.toFixed(2));
+    const totals = dailyTotals.get(day.dayKey);
+    totals.before -= roundedFees;
+    totals.after -= roundedFees;
   }
 
   const { year, month, day: date, hour, minute } = Object.fromEntries(
@@ -129,13 +139,14 @@ async function notifyTradeImport({ userId, accountScope, entryDates, importedAt 
   const timestamp = `${hour}:${minute}, ${tradingDate.format(new Date(importDay))}`;
   const titlePrefix = accountScope === "LIVE" ? "Trading" : "Practice trading";
   const payloads = days.map((day) => {
-    const count = importedCounts.get(day);
-    const total = Number(totals.get(day).toFixed(2));
+    const { count, before, after } = dailyTotals.get(day);
+    const previousTotal = currency.format(Number(before.toFixed(2)));
+    const updatedTotal = currency.format(Number(after.toFixed(2)));
     const tradeCount = `${count} ${count === 1 ? "trade" : "trades"}`;
     const tradeDay = day === importDay ? "" : ` for ${tradingDate.format(new Date(day))}`;
 
     return JSON.stringify({
-      title: `${titlePrefix}: ${currency.format(total)}`,
+      title: `${titlePrefix}: ${previousTotal} → ${updatedTotal}`,
       body: `${timestamp} · ${tradeCount}${tradeDay}`,
       day
     });
