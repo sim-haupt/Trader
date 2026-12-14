@@ -301,7 +301,7 @@ async function persistImportedTrades(actor, sourceName, validTrades, invalidRows
     );
   }
 
-  await prisma.$transaction(operations);
+  const [tradeImport] = await prisma.$transaction(operations);
 
   tradeRows.forEach((trade) => {
     if (trade.payload.marketDataNeedsBackfill) {
@@ -319,6 +319,7 @@ async function persistImportedTrades(actor, sourceName, validTrades, invalidRows
     await notifyTradeImport({
       userId,
       accountScope,
+      importedAt: tradeImport.createdAt,
       entryDates: tradeRows.map(({ payload }) => payload.entryDate)
     });
   } catch {

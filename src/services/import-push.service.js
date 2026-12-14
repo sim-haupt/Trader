@@ -11,6 +11,22 @@ const currency = new Intl.NumberFormat("en-US", {
   signDisplay: "exceptZero"
 });
 
+const tradingDate = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  timeZone: "UTC"
+});
+
+const importTimestamp = new Intl.DateTimeFormat("en-US", {
+  timeZone: "Europe/Berlin",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23"
+});
+
 function getPublicKey() {
   const { subject, publicKey, privateKey } = env.webPush;
   return subject && publicKey && privateKey ? publicKey : null;
@@ -55,7 +71,7 @@ async function sendToDevice(subscription, payload) {
   }
 }
 
-async function notifyTradeImport({ userId, accountScope, entryDates }) {
+async function notifyTradeImport({ userId, accountScope, entryDates, importedAt }) {
   if (!getPublicKey() || entryDates.length === 0) {
     return;
   }
@@ -106,13 +122,21 @@ async function notifyTradeImport({ userId, accountScope, entryDates }) {
     totals.set(day.dayKey, totals.get(day.dayKey) - Number(fees.toFixed(2)));
   }
 
-  const account = accountScope === "LIVE" ? "Live" : "Simulator";
+  const { year, month, day: date, hour, minute } = Object.fromEntries(
+    importTimestamp.formatToParts(importedAt).map(({ type, value }) => [type, value])
+  );
+  const importDay = `${year}-${month}-${date}`;
+  const timestamp = `${hour}:${minute}, ${tradingDate.format(new Date(importDay))}`;
+  const titlePrefix = accountScope === "LIVE" ? "Trading" : "Practice trading";
   const payloads = days.map((day) => {
     const count = importedCounts.get(day);
-    const pnl = currency.format(Number(totals.get(day).toFixed(2)));
+    const total = Number(totals.get(day).toFixed(2));
+    const tradeCount = `${count} ${count === 1 ? "trade" : "trades"}`;
+    const tradeDay = day === importDay ? "" : ` for ${tradingDate.format(new Date(day))}`;
+
     return JSON.stringify({
-      title: `${account} daily net P&L: ${pnl}`,
-      body: `${day} (New York) · ${count} ${count === 1 ? "trade" : "trades"} imported`,
+      title: `${titlePrefix}: ${currency.format(total)}`,
+      body: `${timestamp} · ${tradeCount}${tradeDay}`,
       day
     });
   });

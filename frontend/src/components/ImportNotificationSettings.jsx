@@ -104,7 +104,7 @@ export default function ImportNotificationSettings() {
     <Card title="PHONE NOTIFICATIONS">
       <div className="space-y-4">
         <p className="text-sm text-white/58">
-          Get an alert with the day’s net trading P&amp;L after each trade import, including imports from other devices.
+          See how much you gained or lost after fees on each trading day when trades are imported, even from another device.
         </p>
         {availabilityMessage ? (
           <p role="status" className="text-sm text-white/58">{availabilityMessage}</p>
