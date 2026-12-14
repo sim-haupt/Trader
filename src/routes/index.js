@@ -3,6 +3,7 @@ const authRoutes = require("./auth.routes");
 const marketDataRoutes = require("./market-data.routes");
 const journalRoutes = require("./journal.routes");
 const publicRoutes = require("./public.routes");
+const pushRoutes = require("./push.routes");
 const strategyRoutes = require("./strategy.routes");
 const setupRoutes = require("./setup.routes");
 const tagRoutes = require("./tag.routes");
@@ -16,6 +17,7 @@ const router = express.Router();
 
 router.use("/auth", authRoutes);
 router.use("/public", publicRoutes);
+router.use("/push", pushRoutes);
 router.use("/market-data", marketDataRoutes);
 router.use("/journal-days", journalRoutes);
 router.use("/strategies", strategyRoutes);

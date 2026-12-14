@@ -4,6 +4,7 @@ const prisma = require("../config/prisma");
 const buildTradePayload = require("../utils/buildTradePayload");
 const ApiError = require("../utils/ApiError");
 const { validateImportTradeRow } = require("../validators/trade.schemas");
+const { notifyTradeImport } = require("./import-push.service");
 const {
   getTradeImportContext,
   scheduleTradeImportContextBackfill
@@ -313,6 +314,16 @@ async function persistImportedTrades(actor, sourceName, validTrades, invalidRows
       });
     }
   });
+
+  try {
+    await notifyTradeImport({
+      userId,
+      accountScope,
+      entryDates: tradeRows.map(({ payload }) => payload.entryDate)
+    });
+  } catch {
+    console.warn("Unable to prepare phone notifications for trade import", { importId });
+  }
 
   return {
     importId,

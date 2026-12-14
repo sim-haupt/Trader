@@ -747,6 +747,7 @@ async function createManyTrades(userId, trades, accountScope = "SIMULATOR") {
 
 module.exports = {
   buildTradeWhere,
+  getTradeGrossPnl,
   createTrade,
   getTrades,
   getWidgetSummary,

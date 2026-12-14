@@ -79,6 +79,7 @@ model User {
   updatedAt    DateTime      @updatedAt
   trades       Trade[]
   imports      TradeImport[]
+  pushSubscriptions PushSubscription[]
   savedTags    SavedTag[]
   savedStrategies SavedStrategy[]
   journalDays  JournalDay[]
@@ -101,6 +102,16 @@ model User {
   intelligenceUsage IntelligenceUsage[]
   premarketScan PremarketScan?
   premarketSnapshots PremarketSnapshot[]
+}
+
+model PushSubscription {
+  endpoint String @id
+  userId   String
+  p256dh   String
+  auth     String
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 model Trade {

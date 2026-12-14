@@ -79,6 +79,14 @@ Server base URL:
 http://localhost:5000/api
 ```
 
+## Trade import notifications
+
+The app sends a phone notification for each New York trading day affected by a CSV upload or pasted trade import. It totals all trades for that day in the imported account (Live or Simulator) and subtracts the commissions and fees recorded for that day in the Journal, matching the Journal’s Net P&L in USD.
+
+1. Apply [the push subscription migration](prisma/manual/20261214_add_push_subscriptions.sql) and run `npm run prisma:generate` before deploying the API.
+2. Run `npx web-push generate-vapid-keys`. Set `WEB_PUSH_PUBLIC_KEY` and `WEB_PUSH_PRIVATE_KEY` on the API server. Set `WEB_PUSH_SUBJECT` to a contact URI such as `mailto:admin@example.com`. Keep the same key pair across deployments.
+3. Deploy the frontend over HTTPS. On the phone, open **Settings → Notifications** and select **Enable on this device**. On iPhone (iOS 16.4 or later), add tradingStats to the Home Screen and open it from its icon first.
+
 ## Supabase Notes
 
 - Supabase is PostgreSQL under the hood, so the Express and Prisma application code stays the same.

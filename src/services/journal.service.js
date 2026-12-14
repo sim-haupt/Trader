@@ -23,15 +23,15 @@ function roundCurrencyMillis(value) {
   return Number.isFinite(numericValue) ? Number(numericValue.toFixed(3)) : 0;
 }
 
-const JOURNAL_FEE_FIELDS = [
+const JOURNAL_COMMISSION_FIELDS = [
   "commissionFee",
   "ecnFee",
   "secFee",
   "catFee",
   "tafFee",
-  "nsccFee",
-  "finraFee"
+  "nsccFee"
 ];
+const JOURNAL_FEE_FIELDS = [...JOURNAL_COMMISSION_FIELDS, "finraFee"];
 
 const COMMISSION_COLUMN_MAP = {
   Comm: "commissionFee",
@@ -274,6 +274,7 @@ async function getUsdEurRates(dayKeys) {
 }
 
 module.exports = {
+  JOURNAL_COMMISSION_FIELDS,
   listJournalDays,
   updateJournalDay,
   importJournalCommissions,
